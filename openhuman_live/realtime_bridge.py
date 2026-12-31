@@ -1,4 +1,4 @@
-"""DashScope / Qwen-Omni-Realtime full-duplex WebSocket bridge + openHuman Sidecar coordinator."""
+"""DashScope / Qwen-Omni-Realtime full-duplex WebSocket bridge + openHuman V0.4 Sidecar coordinator."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 import websockets
 from fastapi import WebSocket, WebSocketDisconnect
 
-from openhuman.core.engine import PulseAction
+from openhuman.core.engine import AutonomousIntent
 from openhuman_live.config import LiveSettings
 from openhuman_live.mind import LiveMindSession
 
@@ -55,7 +55,7 @@ def build_session_update_payload(
 
 
 class RealtimeVoiceBridge:
-    """Bridges one browser live session to Qwen-Omni-Realtime with openHuman Sidecar."""
+    """Bridges one browser live session to Qwen-Omni-Realtime with openHuman V0.4 Sidecar."""
 
     def __init__(
         self,
@@ -125,10 +125,18 @@ class RealtimeVoiceBridge:
             {
                 "type": "status",
                 "state": "connecting",
-                "detail": f"正在连接 {self.model} ({self.voice})...",
+                "detail": f"正在连接 {self.model} ({self.voice}) · 联络人[{self.mind.entity_id}]...",
             }
         )
-        await self._send_browser_json({"type": "mind_state", "data": self.mind.telemetry()})
+        initial_telemetry = self.mind.telemetry()
+        await self._send_browser_json({"type": "mind_state", "data": initial_telemetry})
+        if self.mind.reconnect_suspension_gap_hours > 0.0:
+            await self._send_browser_json(
+                {
+                    "type": "suspension_event",
+                    "gap_hours": self.mind.reconnect_suspension_gap_hours,
+                }
+            )
 
         try:
             async with websockets.connect(
@@ -165,7 +173,7 @@ class RealtimeVoiceBridge:
                     {
                         "type": "status",
                         "state": "ready",
-                        "detail": f"已连接 {self.model} · 随时开口说话，支持中途插话打断",
+                        "detail": f"已连接 {self.model} · 联络人[{self.mind.entity_id}] · 随时开口或打断",
                     }
                 )
 
@@ -240,17 +248,30 @@ class RealtimeVoiceBridge:
             elif cmd_type == "interrupt":
                 await self._send_upstream_json({"type": "response.cancel"})
                 await self._send_browser_json({"type": "barge_in"})
+            elif cmd_type == "switch_entity":
+                new_eid = str(cmd.get("entity_id", "")).strip()
+                if new_eid:
+                    instructions, telemetry = await asyncio.to_thread(self.mind.set_entity_id, new_eid)
+                    await self._send_upstream_json(
+                        build_session_update_payload(
+                            instructions=instructions,
+                            voice=self.voice,
+                            vad_type=self.vad_type,
+                            include_audio_config=False,
+                        )
+                    )
+                    await self._send_browser_json({"type": "mind_state", "data": telemetry})
+                    await self._send_browser_json({"type": "entity_switched", "entity_id": self.mind.entity_id})
             elif cmd_type == "pulse":
                 elapsed = float(cmd.get("elapsed_hours", 8.0))
                 await self._handle_pulse(elapsed)
             elif cmd_type == "sleep":
                 elapsed = float(cmd.get("elapsed_hours", 24.0))
                 await self._handle_sleep(elapsed)
-            elif cmd_type == "ambient":
-                activity = str(cmd.get("current_activity", "")).strip()
-                if activity:
-                    telemetry = await asyncio.to_thread(self.mind.set_ambient_activity, activity)
-                    instructions = await asyncio.to_thread(self.mind.render_instructions)
+            elif cmd_type in ("digital_context", "ambient"):
+                focus = str(cmd.get("active_focus") or cmd.get("current_activity") or "").strip()
+                if focus:
+                    instructions, telemetry = await asyncio.to_thread(self.mind.set_digital_focus, focus)
                     await self._send_upstream_json(
                         build_session_update_payload(
                             instructions=instructions,
@@ -342,7 +363,9 @@ class RealtimeVoiceBridge:
             if etype == "response.done":
                 if not self._pending_assistant_final and self._pending_assistant_chunks:
                     self._pending_assistant_final = "".join(self._pending_assistant_chunks).strip()
-                await self._send_browser_json({"type": "status", "state": "ready", "detail": "随时可以说话"})
+                await self._send_browser_json(
+                    {"type": "status", "state": "ready", "detail": f"联络人[{self.mind.entity_id}] · 随时可以说话"}
+                )
                 if self._pending_user_text or self._pending_assistant_final:
                     if self._pending_user_text:
                         await self._commit_observed_turn()
@@ -382,7 +405,7 @@ class RealtimeVoiceBridge:
         if not user_text and not assistant_text:
             return
 
-        # Run openHuman sidecar cognition off the audio event loop
+        # Run openHuman V0.4 sidecar cognition off the audio event loop
         _, instructions, telemetry = await asyncio.to_thread(
             self.mind.observe_turn,
             user_text or "（语音互动）",
@@ -390,7 +413,7 @@ class RealtimeVoiceBridge:
         )
         await self._send_browser_json({"type": "mind_state", "data": telemetry})
 
-        # Push refreshed cognitive state & memories into the live Realtime session
+        # Push refreshed L0/milieu/entity-specific relational context & memories into the live Realtime session
         try:
             await self._send_upstream_json(
                 build_session_update_payload(
@@ -412,6 +435,10 @@ class RealtimeVoiceBridge:
                 "reason": result.reason,
                 "drive": result.drive.drive_type if result.drive else None,
                 "urgency": round(result.drive.urgency, 2) if result.drive else None,
+                "target_entity_id": result.target_entity_id,
+                "ambivalence": result.ambivalence.summary if result.ambivalence else None,
+                "affordance_summary": result.affordance_outcome.summary if result.affordance_outcome else None,
+                "metabolic_capped": result.metabolic_capped,
             }
         )
         await self._send_browser_json({"type": "mind_state", "data": telemetry})
@@ -426,8 +453,13 @@ class RealtimeVoiceBridge:
             )
         )
 
-        # If endogenous drive crossed threshold -> ask the live voice model to speak up naturally!
-        if result.action == PulseAction.INITIATE and result.prompt:
+        # Only when genuine CONTACT drive fires for the active contact (unblocked by tension/unanswered gates)
+        # do we ask the live voice model to speak up naturally; non-social CREATE/EXPLORE stays silent & self-contained!
+        if (
+            result.action == AutonomousIntent.CONTACT
+            and result.prompt
+            and (result.target_entity_id is None or result.target_entity_id == self.mind.entity_id)
+        ):
             await self._send_upstream_json(
                 {
                     "type": "conversation.item.create",

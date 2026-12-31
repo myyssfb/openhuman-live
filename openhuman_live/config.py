@@ -1,4 +1,4 @@
-"""Zero-dependency environment + .env configuration for openhuman-live."""
+"""Zero-dependency environment + .env configuration for openhuman-live (Core V0.4)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def load_dotenv(path: str | Path = ".env") -> dict[str, str]:
 
 
 class LiveSettings(BaseModel):
-    """Runtime settings for the real-time voice bridge & openHuman sidecar."""
+    """Runtime settings for the real-time voice bridge & openHuman V0.4 sidecar."""
 
     dashscope_api_key: str = ""
     realtime_url: str = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime"
@@ -33,13 +33,16 @@ class LiveSettings(BaseModel):
     voice: str = "Tina"
     vad_type: str = "server_vad"
 
-    instance: str = "warm_companion"
+    instance: str = "embryo_calm"
+    entity_id: str = "contact_earth"
     db_path: str = "data/openhuman_live.db"
+    habitat_root: str = ""
 
-    # Optional openHuman sidecar LLM/embedder settings
+    # Optional openHuman V0.4 sidecar LLM 4D appraiser / consolidation / embedder settings
     openhuman_base_url: str = ""
     openhuman_api_key: str = ""
     openhuman_model: str = ""
+    openhuman_appraiser_model: str = ""
     openhuman_embed_base_url: str = ""
     openhuman_embed_api_key: str = ""
     openhuman_embed_model: str = ""
@@ -57,17 +60,21 @@ class LiveSettings(BaseModel):
                 return val
             return file_vars.get(key, default)
 
+        model = get("OPENHUMAN_MODEL", "")
         return cls(
             dashscope_api_key=get("DASHSCOPE_API_KEY", get("LIVE_API_KEY", "")),
             realtime_url=get("LIVE_REALTIME_URL", "wss://dashscope.aliyuncs.com/api-ws/v1/realtime"),
             model=get("LIVE_MODEL", "qwen3.8-omni-flash-realtime"),
             voice=get("LIVE_VOICE", "Tina"),
             vad_type=get("LIVE_VAD_TYPE", "server_vad"),
-            instance=get("LIVE_INSTANCE", "warm_companion"),
+            instance=get("LIVE_INSTANCE", "embryo_calm"),
+            entity_id=get("LIVE_ENTITY_ID", "contact_earth"),
             db_path=get("LIVE_DB_PATH", "data/openhuman_live.db"),
+            habitat_root=get("LIVE_HABITAT_ROOT", ""),
             openhuman_base_url=get("OPENHUMAN_BASE_URL", ""),
             openhuman_api_key=get("OPENHUMAN_API_KEY", ""),
-            openhuman_model=get("OPENHUMAN_MODEL", ""),
+            openhuman_model=model,
+            openhuman_appraiser_model=get("OPENHUMAN_APPRAISER_MODEL", model),
             openhuman_embed_base_url=get("OPENHUMAN_EMBED_BASE_URL", ""),
             openhuman_embed_api_key=get("OPENHUMAN_EMBED_API_KEY", ""),
             openhuman_embed_model=get("OPENHUMAN_EMBED_MODEL", ""),

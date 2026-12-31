@@ -1,4 +1,4 @@
-"""FastAPI server for openhuman-live: serves the browser talking UI and proxies full-duplex audio."""
+"""FastAPI server for openhuman-live (V0.4): serves the browser talking UI and proxies full-duplex audio."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from openhuman_live.config import LiveSettings
-from openhuman_live.mind import AVAILABLE_INSTANCES, LiveMindSession
+from openhuman_live.mind import AVAILABLE_INSTANCES, VOICE_CONNECTED_CHANNELS, LiveMindSession
 from openhuman_live.realtime_bridge import RealtimeVoiceBridge
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -23,16 +23,16 @@ RECOMMENDED_MODELS = [
 ]
 
 RECOMMENDED_VOICES = [
-    {"id": "Tina", "label": "Tina（自然女声 · 默认）"},
-    {"id": "Cherry", "label": "Cherry（温和女声）"},
-    {"id": "Ethan", "label": "Ethan（沉稳男声）"},
+    {"id": "Tina", "label": "Tina（自然女声 · 清和默认）"},
+    {"id": "Ethan", "label": "Ethan（沉稳男声 · 凛默认）"},
+    {"id": "Cherry", "label": "Cherry（温和女声 · 十五默认）"},
     {"id": "Chelsie", "label": "Chelsie（轻快女声）"},
 ]
 
 
 def create_app(settings: LiveSettings | None = None) -> FastAPI:
     cfg = settings or LiveSettings.from_env()
-    app = FastAPI(title="openhuman-live", version="0.1.0")
+    app = FastAPI(title="openhuman-live", version="0.4.0")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
@@ -42,11 +42,16 @@ def create_app(settings: LiveSettings | None = None) -> FastAPI:
     @app.get("/api/meta")
     async def meta() -> dict[str, Any]:
         return {
+            "version": "0.4.0",
             "has_api_key": bool(cfg.dashscope_api_key),
             "default_instance": cfg.instance,
+            "default_entity_id": cfg.entity_id,
             "default_model": cfg.model,
             "default_voice": cfg.voice,
             "default_vad": cfg.vad_type,
+            "connected_channels": list(VOICE_CONNECTED_CHANNELS),
+            "habitat_enabled": bool(cfg.habitat_root),
+            "habitat_root": cfg.habitat_root,
             "instances": AVAILABLE_INSTANCES,
             "models": RECOMMENDED_MODELS,
             "voices": RECOMMENDED_VOICES,
@@ -57,17 +62,23 @@ def create_app(settings: LiveSettings | None = None) -> FastAPI:
     async def ws_live(
         websocket: WebSocket,
         instance: str = Query(default=""),
+        entity_id: str = Query(default=""),
         model: str = Query(default=""),
         voice: str = Query(default=""),
         vad: str = Query(default=""),
     ) -> None:
         await websocket.accept()
         selected_instance = instance.strip() or cfg.instance
+        selected_entity = entity_id.strip() or cfg.entity_id
         selected_model = model.strip() or cfg.model
         selected_voice = voice.strip() or cfg.voice
         selected_vad = vad.strip() or cfg.vad_type
 
-        mind = LiveMindSession(cfg, instance_name=selected_instance)
+        mind = LiveMindSession(
+            cfg,
+            instance_name=selected_instance,
+            entity_id=selected_entity,
+        )
         bridge = RealtimeVoiceBridge(
             browser_ws=websocket,
             settings=cfg,

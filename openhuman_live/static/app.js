@@ -3,6 +3,8 @@
 
   const connDot = el("connDot");
   const instanceSelect = el("instanceSelect");
+  const entityInput = el("entityInput");
+  const switchEntityBtn = el("switchEntityBtn");
   const modelSelect = el("modelSelect");
   const voiceSelect = el("voiceSelect");
   const vadSelect = el("vadSelect");
@@ -21,16 +23,31 @@
 
   const clockLabel = el("clockLabel");
   const personaMeta = el("personaMeta");
+  const channelMeta = el("channelMeta");
+  const suspensionBanner = el("suspensionBanner");
+  const metabolicGrid = el("metabolicGrid");
   const stancePills = el("stancePills");
   const surfaceLabel = el("surfaceLabel");
-  const stateMetrics = el("stateMetrics");
-  const ambientInput = el("ambientInput");
-  const ambientBtn = el("ambientBtn");
+  const milieuMetrics = el("milieuMetrics");
+  const affectSummary = el("affectSummary");
+  const affectMetrics = el("affectMetrics");
+  const drivePills = el("drivePills");
+  const relationHeader = el("relationHeader");
+  const relationMetrics = el("relationMetrics");
+  const knownEntityChips = el("knownEntityChips");
+  const commitmentCount = el("commitmentCount");
+  const interestPills = el("interestPills");
+  const commitmentList = el("commitmentList");
+  const habitatMeta = el("habitatMeta");
+  const digitalFocusInput = el("digitalFocusInput");
+  const digitalFocusBtn = el("digitalFocusBtn");
   const pulseBtn = el("pulseBtn");
   const sleepBtn = el("sleepBtn");
   const pulseNote = el("pulseNote");
   const memCounts = el("memCounts");
   const memList = el("memList");
+  const auditCount = el("auditCount");
+  const auditList = el("auditList");
 
   let ws = null;
   let captureCtx = null;
@@ -63,6 +80,44 @@
     transcriptBox.appendChild(div);
     transcriptBox.scrollTop = transcriptBox.scrollHeight;
     return div;
+  }
+
+  function makePill(text, variant = "") {
+    const span = document.createElement("span");
+    span.className = variant ? `pill ${variant}` : "pill";
+    span.textContent = text;
+    return span;
+  }
+
+  function renderMetricBars(container, specs) {
+    container.innerHTML = "";
+    for (const item of specs) {
+      const val = typeof item.value === "number" ? item.value : 0;
+      const pct = Math.max(0, Math.min(100, ((val - item.min) / (item.max - item.min)) * 100));
+      const row = document.createElement("div");
+      row.className = "metric";
+
+      const head = document.createElement("div");
+      head.className = "metric-head";
+      const lbl = document.createElement("span");
+      lbl.textContent = item.label;
+      const num = document.createElement("span");
+      num.textContent = val.toFixed(2);
+      head.appendChild(lbl);
+      head.appendChild(num);
+
+      const bg = document.createElement("div");
+      bg.className = "bar-bg";
+      const fill = document.createElement("div");
+      fill.className = "bar-fill";
+      fill.style.width = `${pct.toFixed(1)}%`;
+      fill.style.background = item.color;
+      bg.appendChild(fill);
+
+      row.appendChild(head);
+      row.appendChild(bg);
+      container.appendChild(row);
+    }
   }
 
   function pulseOrb(rms) {
@@ -131,95 +186,261 @@
     };
   }
 
+  function switchEntityLive(targetId) {
+    const clean = (targetId || "").trim();
+    if (!clean) return;
+    entityInput.value = clean;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "switch_entity", entity_id: clean }));
+    }
+  }
+
   function renderMindState(data) {
     if (!data) return;
-    orb.textContent = data.name || "AI";
-    clockLabel.textContent = `${data.clock_hour}h · ${data.turn_count} 轮`;
-    personaMeta.textContent = `${data.name}（${data.role}）`;
-    surfaceLabel.textContent = `${data.surface} · [${(data.plugins || []).join(", ")}]`;
 
-    if (data.ambient && data.ambient.current_activity && document.activeElement !== ambientInput) {
-      ambientInput.value = data.ambient.current_activity;
+    // 1. Identity, Dual Clock, Metabolic Quotas & D1 Suspension
+    const clock = data.clock || {};
+    orb.textContent = data.name || "清和";
+    clockLabel.textContent = `主时 ${clock.lived_hours ?? 0}h (${clock.lived_ticks ?? 0}t) · 墙钟 ${clock.wall_hours_elapsed ?? 0}h`;
+    personaMeta.textContent = `${data.name || "主体"} · ${data.lineage_id || data.instance_id || ""} · 第 ${data.turn_count ?? 0} 轮`;
+
+    const channels = (data.connected_channels || []).join(", ");
+    const affordances = (data.affordances || []).length ? data.affordances.join(", ") : "无外挂肢体";
+    channelMeta.textContent = `D5 感知通道: [${channels}] · 肢体: ${affordances}`;
+
+    const gapH = clock.reconnect_suspension_gap_hours || clock.last_suspension_gap_hours || 0;
+    if (gapH > 0) {
+      suspensionBanner.textContent = `D1 休眠断层已检测：离线墙钟 ${gapH.toFixed(2)}h（主时与体液已冻结，context_sync 衰减）`;
+      suspensionBanner.classList.add("visible");
+    } else {
+      suspensionBanner.classList.remove("visible");
     }
 
+    const met = data.metabolic || {};
+    const u = met.usage || {};
+    const lim = met.limits || {};
+    metabolicGrid.innerHTML = "";
+    const quotaSpecs = [
+      ["LLM 配额", `${u.llm_last_1h ?? 0}/${lim.llm_1h ?? "-"}h · ${u.llm_last_24h ?? 0}/${lim.llm_24h ?? "-"}d`],
+      ["外部请求", `${u.external_last_1h ?? 0}/${lim.external_1h ?? "-"}h · ${u.external_last_24h ?? 0}/${lim.external_24h ?? "-"}d`],
+      ["主动联络", `${u.contacts_last_24h ?? 0} / ${lim.contacts_24h ?? "-"} (24h)`],
+    ];
+    for (const [label, val] of quotaSpecs) {
+      const box = document.createElement("div");
+      box.className = "quota-box";
+      const l = document.createElement("span");
+      l.className = "q-label";
+      l.textContent = label;
+      const v = document.createElement("span");
+      v.className = "q-val";
+      v.textContent = val;
+      box.appendChild(l);
+      box.appendChild(v);
+      metabolicGrid.appendChild(box);
+    }
+
+    if (data.entity_id && document.activeElement !== entityInput) {
+      entityInput.value = data.entity_id;
+    }
+
+    if (data.digital_context && data.digital_context.active_focus && document.activeElement !== digitalFocusInput) {
+      digitalFocusInput.value = data.digital_context.active_focus;
+    }
+
+    // Posture, Disclosure, Appraisal & Immune Pills
     stancePills.innerHTML = "";
+    const immune = data.immune || {};
+    if (immune.l0_verified === false) {
+      stancePills.appendChild(makePill("L0 校验异常", "stop"));
+    }
+    if (immune.anti_repetition_turns_remaining > 0) {
+      stancePills.appendChild(makePill(`反重复冷却 ${immune.anti_repetition_turns_remaining}t`, "warn"));
+    }
     if (data.last_trace) {
       const t = data.last_trace;
-      const items = [
-        { label: `姿态: ${t.stance}`, stop: t.stance === "stop_here" },
-        { label: `投入: ${t.engagement}` },
-        { label: `事件: ${t.event_type} (${t.intensity})` },
-      ];
-      if (t.interest_matched && t.interest_matched.length) {
-        items.push({ label: `兴趣命中: ${t.interest_matched.join("/")}` });
+      stancePills.appendChild(
+        makePill(`姿态: ${t.stance}`, t.stance === "autonomy_boundary" ? "stop" : t.stance === "quiet_reflect" ? "warn" : "")
+      );
+      stancePills.appendChild(makePill(`表露: ${t.disclosure_tier} (${t.disclosure_score})`, "ok"));
+      stancePills.appendChild(makePill(`投入: ${t.engagement}`));
+      stancePills.appendChild(makePill(`模式: ${t.reasoning_mode}`));
+      if (t.reappraisal_triggered) {
+        stancePills.appendChild(makePill("L1 认知重评", "warn"));
+      }
+      if (t.immune_blocked) {
+        stancePills.appendChild(makePill("免疫拦截", "stop"));
+      }
+      if (t.resurfaced_count > 0) {
+        stancePills.appendChild(makePill(`冷记忆复苏 +${t.resurfaced_count}`, "ok"));
+      }
+      if (t.reconsolidated_count > 0) {
+        stancePills.appendChild(makePill(`再巩固 ${t.reconsolidated_count}`, "ok"));
       }
       if (t.memory_shift && t.memory_shift.defense_bias > 0.05) {
-        items.push({ label: `记忆防备 +${t.memory_shift.defense_bias}`, stop: true });
+        stancePills.appendChild(makePill(`记忆防备 +${t.memory_shift.defense_bias}`, "stop"));
       }
-      for (const item of items) {
-        const span = document.createElement("span");
-        span.className = item.stop ? "pill stop" : "pill";
-        span.textContent = item.label;
-        stancePills.appendChild(span);
+      if (t.immune_interventions && t.immune_interventions.length) {
+        stancePills.appendChild(makePill(`免疫: ${t.immune_interventions.join(",")}`, "warn"));
       }
     } else {
-      const span = document.createElement("span");
-      span.className = "pill";
-      span.textContent = "等待第一轮对话";
-      stancePills.appendChild(span);
+      stancePills.appendChild(makePill("等待首轮对话", ""));
     }
 
-    // Render state plugin bars
-    stateMetrics.innerHTML = "";
-    const stateObj = data.state || {};
-    const metricLabels = {
-      valence: ["心情正负", -1, 1, "#6aa6ff"],
-      arousal: ["情绪唤醒", 0, 1, "#f6a96c"],
-      defensiveness: ["防备度", 0, 1, "#ff6b7a"],
-      trust: ["信任度", 0, 1, "#4cd4a0"],
-      intimacy: ["亲近度", 0, 1, "#9b8cff"],
-      tension: ["关系张力", 0, 1, "#ff6b7a"],
-      energy: ["精力值", 0, 1, "#4cd4a0"],
-      social_urge: ["社交冲动", 0, 1, "#6aa6ff"],
-      curiosity: ["好奇心", 0, 1, "#f6a96c"],
-      boundary_pressure: ["边界压力", 0, 1, "#ff6b7a"],
-      focus_load: ["专注负荷", 0, 1, "#f6a96c"],
-    };
+    // 2. Layer 3 Milieu (5D)
+    surfaceLabel.textContent = `${data.surface || "voice"} · seq#${clock.event_seq ?? 0}`;
+    const mil = data.milieu || {};
+    renderMetricBars(milieuMetrics, [
+      { label: "认知能量 (cognitive_energy)", value: mil.cognitive_energy, min: 0, max: 1, color: "#4cd4a0" },
+      { label: "唤醒基调 (arousal_tone)", value: mil.arousal_tone, min: 0, max: 1, color: "#f6a96c" },
+      { label: "探索增益 (epistemic_gain)", value: mil.epistemic_gain_sensitivity, min: 0, max: 1, color: "#6aa6ff" },
+      { label: "压力负荷 (stress_load)", value: mil.stress_load, min: 0, max: 1, color: "#ff6b7a" },
+      { label: "记忆负荷 (memory_pressure)", value: mil.memory_pressure, min: 0, max: 1, color: "#a58bff" },
+    ]);
 
-    for (const [, dims] of Object.entries(stateObj)) {
-      if (!dims || typeof dims !== "object") continue;
-      for (const [k, rawVal] of Object.entries(dims)) {
-        if (typeof rawVal !== "number") continue;
-        const spec = metricLabels[k];
-        if (!spec) continue;
-        const [label, minV, maxV, color] = spec;
-        const pct = Math.max(0, Math.min(100, ((rawVal - minV) / (maxV - minV)) * 100));
-        const row = document.createElement("div");
-        row.className = "metric";
-        row.innerHTML = `
-          <div class="metric-head"><span>${label}</span><span>${rawVal.toFixed(2)}</span></div>
-          <div class="bar-bg"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${color};"></div></div>
-        `;
-        stateMetrics.appendChild(row);
+    // 3. Layer 4 Core Affect (3D) + Drives
+    const aff = data.affect || {};
+    affectSummary.textContent = `val ${(aff.valence ?? 0).toFixed(2)} · reac ${(aff.reactance ?? 0).toFixed(2)}`;
+    renderMetricBars(affectMetrics, [
+      { label: "效价 (valence, -1~+1)", value: aff.valence, min: -1, max: 1, color: "#6aa6ff" },
+      { label: "唤醒 (arousal)", value: aff.arousal, min: 0, max: 1, color: "#f6a96c" },
+      { label: "心理抗拒 (reactance)", value: aff.reactance, min: 0, max: 1, color: "#ff6b7a" },
+    ]);
+
+    drivePills.innerHTML = "";
+    const drv = data.drives || {};
+    drivePills.appendChild(makePill(`未表达素材 ${(drv.unexpressed_material ?? 0).toFixed(2)}`));
+    drivePills.appendChild(makePill(`可分享显著度 ${(drv.shareable_salience ?? 0).toFixed(2)}`));
+    drivePills.appendChild(makePill(`探索冷却 ${(drv.explore_cool ?? 0).toFixed(2)}`));
+    drivePills.appendChild(makePill(`创作冷却 ${(drv.create_cool ?? 0).toFixed(2)}`));
+
+    // 4. Current entity_id 5D Relational Graph & Disclosure Tier
+    const rel = data.relation || {};
+    const tier = rel.disclosure_tier || "surface";
+    const dScore = typeof rel.disclosure_score === "number" ? rel.disclosure_score.toFixed(2) : "0.00";
+    relationHeader.textContent = `${rel.entity_id || data.entity_id} · ${tier} (${dScore}) · ${rel.interaction_count ?? 0}轮`;
+    renderMetricBars(relationMetrics, [
+      { label: "熟悉度 (familiarity)", value: rel.familiarity, min: 0, max: 1, color: "#6aa6ff" },
+      { label: "信任度 (trust)", value: rel.trust, min: 0, max: 1, color: "#4cd4a0" },
+      { label: "共振度 (resonance, -1~+1)", value: rel.resonance, min: -1, max: 1, color: "#a58bff" },
+      { label: "关系张力 (tension)", value: rel.tension, min: 0, max: 1, color: "#ff6b7a" },
+      { label: "语境同步 (context_sync)", value: rel.context_sync, min: 0, max: 1, color: "#f6a96c" },
+    ]);
+
+    knownEntityChips.innerHTML = "";
+    if ((rel.unanswered_contacts ?? 0) > 0) {
+      knownEntityChips.appendChild(makePill(`未回主动联络: ${rel.unanswered_contacts}`, "warn"));
+    }
+    const known = data.known_entities || [];
+    for (const eid of known) {
+      const chip = makePill(
+        eid === data.entity_id ? `● ${eid}` : eid,
+        eid === data.entity_id ? "ok chip-btn" : "chip-btn"
+      );
+      chip.title = `点击切换到联络人 ${eid}`;
+      chip.addEventListener("click", () => switchEntityLive(eid));
+      knownEntityChips.appendChild(chip);
+    }
+
+    // 5. Emergent Interests & Scarce Commitments
+    const interests = data.interests || {};
+    const nodes = interests.nodes || [];
+    interestPills.innerHTML = "";
+    if (!nodes.length) {
+      interestPills.appendChild(makePill("白纸期 · 尚无涌现兴趣"));
+    } else {
+      for (const n of nodes) {
+        const variant = n.status === "active" ? "ok" : "";
+        interestPills.appendChild(makePill(`${n.topic} (${n.affinity.toFixed(2)} · x${n.exposure_count})`, variant));
       }
     }
 
-    // Memories
-    const mem = data.memories || {};
-    memCounts.textContent = `近期 ${mem.episodic_count || 0} / 长期 ${mem.semantic_count || 0}`;
-    memList.innerHTML = "";
-    const combined = [
-      ...(mem.recent_semantic || []).map((t) => `[长期] ${t}`),
-      ...(mem.recent_episodic || []).slice().reverse().map((t) => `[近期] ${t}`),
-    ];
-    if (!combined.length) {
-      memList.innerHTML = `<div class="mem-item" style="color:var(--muted);">聊几轮后会自动记录近期经历，睡眠整理后沉淀为长期印象。</div>`;
+    const comm = data.commitments || {};
+    const activeComms = comm.active || [];
+    commitmentCount.textContent = `承诺 ${activeComms.length} / ${comm.max_commitments ?? 3}`;
+    commitmentList.innerHTML = "";
+    if (!activeComms.length) {
+      const empty = document.createElement("div");
+      empty.className = "list-item";
+      empty.style.color = "var(--muted)";
+      empty.textContent = "暂无活跃长期承诺；推进心跳或持续探索后将自然涌现。";
+      commitmentList.appendChild(empty);
     } else {
-      for (const text of combined.slice(0, 6)) {
+      for (const c of activeComms) {
         const item = document.createElement("div");
-        item.className = "mem-item";
-        item.textContent = text;
-        memList.appendChild(item);
+        item.className = "list-item";
+        item.textContent = `[${c.kind}] ${c.topic} · 已投入 ${c.invested_steps} 步 · 惯性 +${c.inertia_bonus.toFixed(2)} · 优先级 ${c.priority.toFixed(2)}`;
+        commitmentList.appendChild(item);
+      }
+    }
+
+    const hab = data.habitat || {};
+    if (hab.enabled) {
+      const recent = (hab.recent_notes || []).join(", ");
+      habitatMeta.textContent = `私有笔记沙箱已挂载（${hab.note_count ?? 0} 篇）${recent ? `：${recent}` : ""}`;
+    } else {
+      habitatMeta.textContent = "私有笔记沙箱未挂载（配置 LIVE_HABITAT_ROOT 或 --habitat-dir 启用）";
+    }
+
+    // 6. Last Pulse Info
+    if (data.last_pulse && !pulseNote.textContent) {
+      const p = data.last_pulse;
+      pulseNote.textContent = `[${p.action.toUpperCase()}] ${p.reason}`;
+    }
+
+    // 7. Memories (Active L2 / Archived L2 / L1 Semantic)
+    const mem = data.memories || {};
+    memCounts.textContent = `活跃 ${mem.active_episodic_count ?? 0} · 冷归档 ${mem.archived_episodic_count ?? 0} · L1 ${mem.semantic_count ?? 0}`;
+    memList.innerHTML = "";
+    const rows = [];
+    for (const m of (mem.recent_semantic || []).slice().reverse()) {
+      const evo = m.supersedes_id ? " [观点迭代]" : "";
+      rows.push({ text: `[L1 叙事${evo}] ${m.content}`, cls: "list-item" });
+    }
+    for (const m of (mem.recent_episodic || []).slice().reverse()) {
+      const eidTag = m.entity_id ? ` @${m.entity_id}` : "";
+      const recons = m.reconsolidation_count > 0 ? ` · 再巩固x${m.reconsolidation_count}` : "";
+      rows.push({
+        text: `[活跃 L2${eidTag} · sting=${m.emotional_sting.toFixed(2)}${recons}] ${m.content}`,
+        cls: "list-item",
+      });
+    }
+    for (const m of (mem.recent_archived || []).slice().reverse()) {
+      rows.push({
+        text: `[冷归档 @${m.archived_at_hour}h] ${m.content}`,
+        cls: "list-item archived",
+      });
+    }
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "list-item";
+      empty.style.color = "var(--muted)";
+      empty.textContent = "尚无记录：真实互动后写入 L2 经历，睡眠整理后冷归档并提炼第一人称 L1 叙事。";
+      memList.appendChild(empty);
+    } else {
+      for (const r of rows.slice(0, 8)) {
+        const div = document.createElement("div");
+        div.className = r.cls;
+        div.textContent = r.text;
+        memList.appendChild(div);
+      }
+    }
+
+    // 8. Recent Audit Logs
+    const audits = data.recent_audits || [];
+    auditCount.textContent = `${audits.length} 条`;
+    auditList.innerHTML = "";
+    if (!audits.length) {
+      const empty = document.createElement("div");
+      empty.className = "list-item audit";
+      empty.textContent = "暂无审计事件。";
+      auditList.appendChild(empty);
+    } else {
+      for (const a of audits) {
+        const div = document.createElement("div");
+        div.className = "list-item audit";
+        const eidPart = a.entity_id ? ` @${a.entity_id}` : "";
+        div.textContent = `#${a.event_seq} [${a.lived_hours}h][${a.category}${eidPart}] ${a.summary}`;
+        auditList.appendChild(div);
       }
     }
   }
@@ -256,7 +477,6 @@
     };
 
     source.connect(workletNode);
-    // Keep processor graph alive without routing mic back to speaker
     const silentGain = captureCtx.createGain();
     silentGain.gain.value = 0;
     workletNode.connect(silentGain);
@@ -286,8 +506,9 @@
     interruptBtn.disabled = !isLive;
     textInput.disabled = !isLive;
     sendTextBtn.disabled = !isLive;
-    ambientInput.disabled = !isLive;
-    ambientBtn.disabled = !isLive;
+    switchEntityBtn.disabled = !isLive;
+    digitalFocusInput.disabled = !isLive;
+    digitalFocusBtn.disabled = !isLive;
     pulseBtn.disabled = !isLive;
     sleepBtn.disabled = !isLive;
     instanceSelect.disabled = isLive;
@@ -307,7 +528,7 @@
     muteBtn.textContent = "静音麦克风";
     streamingAssistantEl = null;
     setControlsEnabled(false);
-    setStatus("已断开实时语音对话（状态与记忆已保存到本地 SQLite）", "idle");
+    setStatus("已断开实时语音连接（V0.4 双时钟、关系图谱与记忆已持久化到本地 SQLite）", "idle");
   }
 
   async function connect() {
@@ -319,7 +540,6 @@
       return;
     }
 
-    // Unlock playback AudioContext during user click gesture
     if (!playCtx) {
       playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
     }
@@ -329,6 +549,7 @@
 
     const params = new URLSearchParams({
       instance: instanceSelect.value,
+      entity_id: (entityInput.value || "").trim() || "contact_earth",
       model: modelSelect.value,
       voice: voiceSelect.value,
       vad: vadSelect.value,
@@ -378,12 +599,26 @@
         }
       } else if (msg.type === "mind_state") {
         renderMindState(msg.data);
+      } else if (msg.type === "suspension_event") {
+        const gap = Number(msg.gap_hours || 0).toFixed(2);
+        appendMessage("sys", `[D1 休眠断层] 距上次离线已经过真实墙钟 ${gap} 小时，主时与体液已冻结、context_sync 已自然衰减。`);
+      } else if (msg.type === "entity_switched") {
+        appendMessage("sys", `[联络人切换] 已切换到 entity_id=${msg.entity_id}（独立关系图谱与记忆隔离生效）`);
+        setStatus(`已切换至联络人 [${msg.entity_id}] · 随时说话`, "");
       } else if (msg.type === "pulse_event") {
-        const note = `[心跳 -> ${msg.action.toUpperCase()}] ${msg.reason}`;
+        const parts = [`[心跳 -> ${String(msg.action || "").toUpperCase()}] ${msg.reason || ""}`];
+        if (msg.ambivalence) parts.push(`张力: ${msg.ambivalence}`);
+        if (msg.affordance_summary) parts.push(`肢体: ${msg.affordance_summary}`);
+        if (msg.metabolic_capped) parts.push("已触达代谢上限");
+        const note = parts.join(" | ");
         pulseNote.textContent = note;
         appendMessage("sys", note);
       } else if (msg.type === "sleep_event") {
-        const note = msg.report && msg.report.reflection_note ? msg.report.reflection_note : "睡眠记忆整理完成";
+        const rep = msg.report || {};
+        const archived = (rep.archived_episodic_ids || []).length;
+        const promoted = (rep.promoted_semantic_ids || []).length;
+        const plast = rep.slow_plasticity && rep.slow_plasticity.applied ? "气质微调已生效" : "气质保持锚定";
+        const note = `${rep.reflection_note || "离线睡眠整理完成"}（冷归档 ${archived} / L1 +${promoted} / ${plast}）`;
         pulseNote.textContent = note;
         appendMessage("sys", note);
       } else if (msg.type === "error") {
@@ -419,6 +654,16 @@
     }
   });
 
+  switchEntityBtn.addEventListener("click", () => {
+    switchEntityLive(entityInput.value);
+  });
+
+  entityInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && connected) {
+      switchEntityLive(entityInput.value);
+    }
+  });
+
   function sendText() {
     const txt = textInput.value.trim();
     if (!txt || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -431,11 +676,11 @@
     if (e.key === "Enter") sendText();
   });
 
-  ambientBtn.addEventListener("click", () => {
-    const val = ambientInput.value.trim();
+  digitalFocusBtn.addEventListener("click", () => {
+    const val = digitalFocusInput.value.trim();
     if (!val || !ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: "ambient", current_activity: val }));
-    appendMessage("sys", `已更新当前情境：${val}`);
+    ws.send(JSON.stringify({ type: "digital_context", active_focus: val }));
+    appendMessage("sys", `已更新数字世界焦点：${val}`);
   });
 
   pulseBtn.addEventListener("click", () => {
@@ -474,7 +719,11 @@
       opt.textContent = inst.label;
       instanceSelect.appendChild(opt);
     }
-    instanceSelect.value = metaInfo.default_instance || "warm_companion";
+    instanceSelect.value = metaInfo.default_instance || "embryo_calm";
+
+    if (metaInfo.default_entity_id) {
+      entityInput.value = metaInfo.default_entity_id;
+    }
 
     for (const m of metaInfo.models || []) {
       const opt = document.createElement("option");

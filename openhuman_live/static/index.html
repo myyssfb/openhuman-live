@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>openhuman-live · 实时语音对聊</title>
+  <title>openhuman-live V0.4 · 实时语音宿主</title>
   <style>
     :root {
       --bg: #0a0c12;
@@ -16,6 +16,7 @@
       --warm: #f6a96c;
       --danger: #ff6b7a;
       --ok: #4cd4a0;
+      --purple: #a58bff;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -31,16 +32,17 @@
     }
 
     header {
-      height: 58px;
-      padding: 0 20px;
+      min-height: 58px;
+      padding: 8px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       border-bottom: 1px solid var(--border);
-      background: rgba(12, 15, 24, 0.78);
+      background: rgba(12, 15, 24, 0.82);
       backdrop-filter: blur(12px);
       z-index: 10;
+      flex-wrap: wrap;
     }
 
     .brand {
@@ -48,9 +50,19 @@
       align-items: center;
       gap: 10px;
       font-weight: 600;
-      font-size: 15px;
+      font-size: 14.5px;
       letter-spacing: 0.2px;
       white-space: nowrap;
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 500;
+      color: #a9c7ff;
+      background: rgba(106, 166, 255, 0.14);
+      border: 1px solid rgba(106, 166, 255, 0.28);
+      padding: 1px 7px;
+      border-radius: 999px;
     }
 
     .brand-dot {
@@ -66,8 +78,14 @@
     .controls-bar {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-wrap: wrap;
+    }
+
+    .entity-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
     }
 
     select, input[type="text"] {
@@ -75,23 +93,28 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12.5px;
+      padding: 6px 9px;
+      font-size: 12px;
       outline: none;
     }
     select:focus, input[type="text"]:focus {
       border-color: rgba(106, 166, 255, 0.6);
     }
 
+    #entityInput {
+      width: 128px;
+    }
+
     button {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 7px 13px;
-      font-size: 13px;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12.5px;
       cursor: pointer;
       transition: background 0.18s, border-color 0.18s, transform 0.08s;
+      white-space: nowrap;
     }
     button:hover:not(:disabled) {
       background: #222a40;
@@ -106,6 +129,7 @@
       font-weight: 600;
       padding: 10px 24px;
       border-radius: 999px;
+      font-size: 13px;
     }
     button.primary:hover:not(:disabled) {
       filter: brightness(1.08);
@@ -117,6 +141,7 @@
       border-radius: 999px;
       padding: 10px 24px;
       font-weight: 600;
+      font-size: 13px;
     }
 
     main {
@@ -131,7 +156,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 24px 24px 18px;
+      padding: 22px 24px 18px;
       min-width: 0;
       position: relative;
     }
@@ -142,14 +167,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 20px;
+      gap: 18px;
       width: 100%;
     }
 
     .orb-wrap {
       position: relative;
-      width: 190px;
-      height: 190px;
+      width: 186px;
+      height: 186px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -165,8 +190,8 @@
     }
 
     .orb {
-      width: 148px;
-      height: 148px;
+      width: 146px;
+      height: 146px;
       border-radius: 50%;
       background: radial-gradient(circle at 35% 30%, #7cb8ff 0%, #3d5be6 45%, #1d2548 100%);
       box-shadow: 0 0 42px rgba(82, 132, 255, 0.35), inset 0 0 24px rgba(255, 255, 255, 0.18);
@@ -197,7 +222,7 @@
     }
 
     .status-text {
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--muted);
       text-align: center;
       min-height: 20px;
@@ -214,7 +239,7 @@
 
     .transcript-box {
       width: 100%;
-      max-width: 700px;
+      max-width: 720px;
       height: 195px;
       background: rgba(18, 22, 34, 0.72);
       border: 1px solid var(--border);
@@ -227,7 +252,7 @@
     }
 
     .msg {
-      font-size: 13.5px;
+      font-size: 13px;
       line-height: 1.5;
       padding: 7px 11px;
       border-radius: 10px;
@@ -246,15 +271,17 @@
     }
     .msg.sys {
       align-self: center;
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
       background: transparent;
       padding: 2px 6px;
+      max-width: 96%;
+      text-align: center;
     }
 
     .text-input-row {
       width: 100%;
-      max-width: 700px;
+      max-width: 720px;
       display: flex;
       gap: 8px;
       margin-top: 10px;
@@ -266,14 +293,14 @@
     }
 
     aside.mind-drawer {
-      width: 360px;
+      width: 420px;
       border-left: 1px solid var(--border);
-      background: rgba(14, 18, 29, 0.92);
-      padding: 16px;
+      background: rgba(14, 18, 29, 0.94);
+      padding: 14px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 11px;
       transition: width 0.2s, padding 0.2s, opacity 0.2s;
     }
     aside.mind-drawer.hidden {
@@ -288,55 +315,116 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px;
+      padding: 11px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
 
     .card h3 {
-      font-size: 12px;
+      font-size: 11.5px;
       text-transform: uppercase;
-      letter-spacing: 0.6px;
+      letter-spacing: 0.5px;
       color: var(--muted);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
+
+    .meta-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      word-break: break-all;
+    }
+
+    .quota-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .quota-box {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .quota-box .q-label { color: var(--muted); }
+    .quota-box .q-val { color: #dbe5fa; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .banner-d1 {
+      display: none;
+      font-size: 11.5px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(246, 169, 108, 0.14);
+      border: 1px solid rgba(246, 169, 108, 0.35);
+      color: #ffd3aa;
+    }
+    .banner-d1.visible { display: block; }
 
     .pill-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
     }
 
     .pill {
-      font-size: 11.5px;
-      padding: 3px 8px;
+      font-size: 11px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(106, 166, 255, 0.14);
-      border: 1px solid rgba(106, 166, 255, 0.25);
+      background: rgba(106, 166, 255, 0.13);
+      border: 1px solid rgba(106, 166, 255, 0.26);
       color: #c8dcff;
+    }
+    .pill.warn {
+      background: rgba(246, 169, 108, 0.15);
+      border-color: rgba(246, 169, 108, 0.35);
+      color: #ffd1a6;
     }
     .pill.stop {
       background: rgba(255, 107, 122, 0.16);
-      border-color: rgba(255, 107, 122, 0.35);
+      border-color: rgba(255, 107, 122, 0.38);
       color: #ffadb6;
+    }
+    .pill.ok {
+      background: rgba(76, 212, 160, 0.15);
+      border-color: rgba(76, 212, 160, 0.35);
+      color: #a8f3d4;
+    }
+    .pill.chip-btn {
+      cursor: pointer;
+    }
+    .pill.chip-btn:hover {
+      background: rgba(106, 166, 255, 0.25);
+    }
+
+    .metrics-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
 
     .metric {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
+      gap: 3px;
+      font-size: 11.5px;
     }
     .metric-head {
       display: flex;
       justify-content: space-between;
       color: #cfd6e6;
+      font-variant-numeric: tabular-nums;
     }
     .bar-bg {
-      height: 6px;
+      height: 5.5px;
       border-radius: 99px;
       background: rgba(255, 255, 255, 0.08);
       overflow: hidden;
@@ -348,19 +436,29 @@
       transition: width 0.25s ease;
     }
 
-    .mem-list {
+    .list-col {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      font-size: 12px;
+      gap: 5px;
+      font-size: 11.5px;
       color: #c8d0e0;
       line-height: 1.45;
     }
-    .mem-item {
+    .list-item {
       padding: 6px 8px;
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.035);
       border: 1px solid rgba(255, 255, 255, 0.05);
+      word-break: break-word;
+    }
+    .list-item.archived {
+      opacity: 0.72;
+      border-style: dashed;
+    }
+    .list-item.audit {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: #aeb8cc;
     }
 
     .mini-actions {
@@ -373,13 +471,14 @@
       padding: 7px 8px;
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       aside.mind-drawer {
         position: fixed;
         right: 0;
         top: 58px;
         bottom: 0;
         z-index: 20;
+        width: 360px;
       }
     }
   </style>
@@ -389,9 +488,14 @@
     <div class="brand">
       <span id="connDot" class="brand-dot"></span>
       <span>openhuman-live</span>
+      <span class="brand-tag">Core V0.4</span>
     </div>
     <div class="controls-bar">
-      <select id="instanceSelect" title="人格实例"></select>
+      <select id="instanceSelect" title="数字生命胚胎"></select>
+      <div class="entity-group">
+        <input id="entityInput" type="text" value="contact_earth" placeholder="联络人 entity_id" title="当前对话联络人 ID（关系与记忆按 entity_id 严格隔离）" />
+        <button id="switchEntityBtn" disabled title="通话中热切换当前联络人">切换联络人</button>
+      </div>
       <select id="modelSelect" title="实时语音模型"></select>
       <select id="voiceSelect" title="音色"></select>
       <select id="vadSelect" title="语音检测模式">
@@ -407,9 +511,9 @@
       <div class="orb-zone">
         <div class="orb-wrap">
           <div id="orbRing" class="orb-ring"></div>
-          <div id="orb" class="orb idle">阿苏</div>
+          <div id="orb" class="orb idle">清和</div>
         </div>
-        <div id="statusText" class="status-text">点击下方按钮开始实时语音对话（建议佩戴耳机获得最佳随时插话体验）</div>
+        <div id="statusText" class="status-text">点击下方按钮连接实时语音宿主（建议佩戴耳机获得自然插话体验）</div>
         <div class="action-row">
           <button id="connectBtn" class="primary">开始实时对话</button>
           <button id="muteBtn" disabled>静音麦克风</button>
@@ -418,11 +522,11 @@
       </div>
 
       <div id="transcriptBox" class="transcript-box">
-        <div class="msg sys">连接后直接开口说话，openHuman 会在后台实时更新情绪、关系和长期记忆。</div>
+        <div class="msg sys">连接后直接开口即可：openHuman V0.4 作为旁路心智实时追踪双时钟、体液、情感、联络人隔离关系、记忆与免疫巡检。</div>
       </div>
 
       <div class="text-input-row">
-        <input id="textInput" type="text" placeholder="也可以直接输入一句话发给当前实时会话（回车发送）" disabled />
+        <input id="textInput" type="text" placeholder="也可以直接输入一句话发给当前实时语音会话（回车发送）" disabled />
         <button id="sendTextBtn" disabled>发送</button>
       </div>
     </section>
@@ -430,38 +534,77 @@
     <aside id="mindDrawer" class="mind-drawer">
       <div class="card">
         <h3>
-          <span>openHuman 旁路心智</span>
-          <span id="clockLabel">0.0h · 0 轮</span>
+          <span>双时钟 · 代谢配额</span>
+          <span id="clockLabel">主时 0.0h · 墙钟 0.0h</span>
         </h3>
-        <div id="personaMeta" style="font-size: 13px; color: #dbe2f0;">等待连接...</div>
+        <div id="personaMeta" style="font-size: 12.5px; color: #dbe2f0;">等待连接...</div>
+        <div id="channelMeta" class="meta-sub">通道盲区诚实：contact_message, audio_stream</div>
+        <div id="suspensionBanner" class="banner-d1"></div>
+        <div id="metabolicGrid" class="quota-grid"></div>
         <div id="stancePills" class="pill-row"></div>
       </div>
 
       <div class="card">
-        <h3><span>实时内部状态</span><span id="surfaceLabel">voice</span></h3>
-        <div id="stateMetrics" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <h3><span>体液五维 (Layer 3 Milieu)</span><span id="surfaceLabel">voice</span></h3>
+        <div id="milieuMetrics" class="metrics-col"></div>
       </div>
 
       <div class="card">
-        <h3><span>当前现实情境 (Ambient)</span></h3>
+        <h3><span>核心情感 (Affect) &amp; 内驱辅量</span><span id="affectSummary">val 0.00</span></h3>
+        <div id="affectMetrics" class="metrics-col"></div>
+        <div id="drivePills" class="pill-row"></div>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>联络人五维关系</span>
+          <span id="relationHeader">contact_earth · surface</span>
+        </h3>
+        <div id="relationMetrics" class="metrics-col"></div>
+        <div id="knownEntityChips" class="pill-row"></div>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>自发兴趣 &amp; 活跃承诺</span>
+          <span id="commitmentCount">承诺 0 / 3</span>
+        </h3>
+        <div id="interestPills" class="pill-row"></div>
+        <div id="commitmentList" class="list-col"></div>
+        <div id="habitatMeta" class="meta-sub"></div>
+      </div>
+
+      <div class="card">
+        <h3><span>数字焦点 (Digital Context)</span></h3>
         <div style="display:flex;gap:6px;">
-          <input id="ambientInput" type="text" placeholder="例如：刚泡完咖啡在阳台发呆" style="flex:1;" disabled />
-          <button id="ambientBtn" disabled>更新</button>
+          <input id="digitalFocusInput" type="text" placeholder="例如：正在整理未解思考线索与对话日志" style="flex:1;" disabled />
+          <button id="digitalFocusBtn" disabled>更新</button>
         </div>
       </div>
 
       <div class="card">
-        <h3><span>内驱心跳 &amp; 记忆沉淀</span></h3>
+        <h3><span>内驱心跳 &amp; 离线睡眠整理</span></h3>
         <div class="mini-actions">
-          <button id="pulseBtn" disabled>推进静置 +8h 心跳</button>
+          <button id="pulseBtn" disabled>推进静置心跳 +8h</button>
           <button id="sleepBtn" disabled>睡眠整理 +24h</button>
         </div>
-        <div id="pulseNote" style="font-size:12px;color:var(--muted);"></div>
+        <div id="pulseNote" style="font-size:11.5px;color:var(--muted);line-height:1.45;"></div>
       </div>
 
       <div class="card">
-        <h3><span>近期与长期记忆</span><span id="memCounts">0 / 0</span></h3>
-        <div id="memList" class="mem-list"></div>
+        <h3>
+          <span>记忆分层 (L2 / 冷归档 / L1)</span>
+          <span id="memCounts">活跃 0 · 归档 0 · L1 0</span>
+        </h3>
+        <div id="memList" class="list-col"></div>
+      </div>
+
+      <div class="card">
+        <h3>
+          <span>近期审计记录 (Audit)</span>
+          <span id="auditCount">0 条</span>
+        </h3>
+        <div id="auditList" class="list-col"></div>
       </div>
     </aside>
   </main>
